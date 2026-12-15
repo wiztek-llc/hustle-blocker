@@ -38,6 +38,7 @@ struct SettingsView: View {
                     Button("Save key") { KeyStore.set(apiKey, for: provider); apiKey = "" }
                 }
             }
+            CapsuleView()
             Section("Lock") {
                 if let until = model.lockUntil, model.isLocked {
                     Text("Locked until \(until.formatted(date: .abbreviated, time: .shortened)). Blocking can't be turned off and sites can't be removed until then.")
@@ -47,7 +48,7 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 460, height: 520)
+        .frame(width: 480, height: 640)
         .alert("Lock for \(lockDays) days?", isPresented: $confirmLock) {
             Button("Lock it", role: .destructive) { model.lock(days: lockDays) }
             Button("Cancel", role: .cancel) {}

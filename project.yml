@@ -16,6 +16,8 @@ targets:
     sources:
       - App
       - Shared
+      - path: Resources/timelock.js
+        buildPhase: resources
     entitlements:
       path: App/HustleBlocker.entitlements
     info:
@@ -23,6 +25,7 @@ targets:
       properties:
         LSUIElement: true
         CFBundleDisplayName: Hustle Blocker
+        HBTeamID: $(DEVELOPMENT_TEAM)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wiztek.hustleblocker
