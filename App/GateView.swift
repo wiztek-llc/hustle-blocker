@@ -12,7 +12,7 @@ struct GateView: View {
             Text("\(model.gateSite) is locked").font(.title2.bold())
             Text("What are you here for? Be specific.").foregroundStyle(.secondary)
             Picker("Site", selection: $model.gateSite) {
-                ForEach(SharedConfig.allSites, id: \.self) { Text($0) }
+                ForEach(SharedConfig.allSites(custom: Settings.customSites), id: \.self) { Text($0) }
             }
             TextField("e.g. Reply to Mia's DM about Saturday", text: $intent, axis: .vertical)
                 .lineLimit(2...4)

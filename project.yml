@@ -19,13 +19,23 @@ targets:
       - path: Resources/timelock.js
         buildPhase: resources
     entitlements:
+      # XcodeGen writes this file from these properties: an entitlements file with no properties comes out empty.
       path: App/HustleBlocker.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups: ["$(TeamIdentifierPrefix)com.wiztek.hustleblocker"]
+        com.apple.developer.networking.networkextension: [content-filter-provider]
+        com.apple.developer.system-extension.install: true
     info:
       path: App/Info.plist
       properties:
         LSUIElement: true
         CFBundleDisplayName: Hustle Blocker
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         HBTeamID: $(DEVELOPMENT_TEAM)
+        HBMachService: $(TeamIdentifierPrefix)com.wiztek.hustleblocker.xpc
         LSApplicationCategoryType: public.app-category.productivity
         ITSAppUsesNonExemptEncryption: false
     settings:
@@ -34,8 +44,13 @@ targets:
     dependencies:
       - target: HustleFilter
         embed: true
+        codeSign: true
+    postBuildScripts:
+      - name: Check system extension is embedded
+        script: test -d "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Library/SystemExtensions/com.wiztek.hustleblocker.filter.systemextension"
   HustleFilter:
-    type: app-extension
+    # On macOS a content filter must be a system extension (Apple TN3134).
+    type: system-extension
     platform: macOS
     sources:
       - Filter
@@ -44,12 +59,23 @@ targets:
         buildPhase: resources
     entitlements:
       path: Filter/HustleFilter.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.application-groups: ["$(TeamIdentifierPrefix)com.wiztek.hustleblocker"]
+        com.apple.developer.networking.networkextension: [content-filter-provider]
     info:
       path: Filter/Info.plist
       properties:
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.networkextension.filter-data
-          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FilterDataProvider
+        CFBundleDisplayName: Hustle Blocker Filter
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSSystemExtensionUsageDescription: Blocks adult sites and keeps social media behind your AI gate.
+        NetworkExtension:
+          NEMachServiceName: $(TeamIdentifierPrefix)com.wiztek.hustleblocker.xpc
+          NEProviderClasses:
+            com.apple.networkextension.filter-data: $(PRODUCT_MODULE_NAME).FilterDataProvider
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wiztek.hustleblocker.filter
+        PRODUCT_NAME: com.wiztek.hustleblocker.filter

@@ -11,6 +11,7 @@ final class AppModel: ObservableObject {
     @Published var log: [PassRequest] = []
     @Published var gateSite: String = "Instagram"
     @Published var pendingGate = false
+    @Published var adultDomains = 0
     @Published var customSites: [String] = Settings.customSites
     @Published var lockUntil: Date? = Settings.lockUntil
     private var lastGuardCheck = Date.distantPast
@@ -23,6 +24,7 @@ final class AppModel: ObservableObject {
         refresh()
         loadFilterState()
         try? SMAppService.mainApp.register()   // start at login
+        lastSeenBlock = Date()
         timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -33,14 +35,20 @@ final class AppModel: ObservableObject {
         // Guard: while locked, switch the filter straight back on if anything turned it off.
         if Settings.isLocked, Date().timeIntervalSince(lastGuardCheck) > 5 {
             lastGuardCheck = Date()
-            NEFilterManager.shared().loadFromPreferences { [weak self] _ in
-                if !NEFilterManager.shared().isEnabled { Task { @MainActor in self?.setFilter(true) } }
+            FilterController.shared.isEnabled { [weak self] on in
+                self?.filterOn = on
+                if !on { FilterController.shared.setEnabled(true) { self?.filterOn = $0 } }
             }
         }
-        if let b = PassStore.lastBlocked(), b.at > lastSeenBlock {
-            lastSeenBlock = b.at
-            gateSite = b.site
-            pendingGate = true
+        let config = FilterConfig(customSites: Settings.customSites, passes: passes)
+        FilterController.shared.sync(config) { [weak self] r in
+            guard let self, let r, let site = r.lastBlockedSite, let at = r.lastBlockedAt else { return }
+            self.adultDomains = r.adultDomains
+            if at > self.lastSeenBlock, PassStore.activePass(for: site) == nil {
+                self.lastSeenBlock = at
+                self.gateSite = site
+                self.pendingGate = true
+            }
         }
     }
 
@@ -60,12 +68,10 @@ final class AppModel: ObservableObject {
     }
 
     func loadFilterState() {
-        NEFilterManager.shared().loadFromPreferences { [weak self] err in
-            Task { @MainActor in
-                self?.filterOn = NEFilterManager.shared().isEnabled
-                if let err { self?.status = err.localizedDescription }
-            }
-        }
+        FilterController.shared.onStatus = { [weak self] in self?.status = $0 }
+        FilterController.shared.isEnabled { [weak self] in self?.filterOn = $0 }
+        // Install or update the system extension on every launch; it's a no-op once current.
+        FilterController.shared.activate(thenEnable: Settings.isLocked)
     }
 
     func setFilter(_ on: Bool) {
@@ -74,23 +80,8 @@ final class AppModel: ObservableObject {
             filterOn = true
             return
         }
-        let m = NEFilterManager.shared()
-        m.loadFromPreferences { [weak self] _ in
-            if m.providerConfiguration == nil {
-                let c = NEFilterProviderConfiguration()
-                c.filterSockets = true
-                c.filterBrowsers = false
-                m.providerConfiguration = c
-            }
-            m.localizedDescription = "Hustle Blocker"
-            m.isEnabled = on
-            m.saveToPreferences { err in
-                Task { @MainActor in
-                    self?.filterOn = m.isEnabled
-                    self?.status = err?.localizedDescription ?? (on ? "Blocking is on." : "Blocking is off.")
-                }
-            }
-        }
+        if on { FilterController.shared.activate(thenEnable: true) }
+        else { FilterController.shared.setEnabled(false) { [weak self] in self?.filterOn = $0 } }
     }
 
     func ask(intent: String, site: String) async -> Verdict {

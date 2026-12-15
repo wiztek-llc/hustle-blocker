@@ -1,15 +1,5 @@
 import Foundation
 
-/// A scoped, time-limited pass for one social site, granted by the AI gate.
-struct Pass: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var site: String
-    var intent: String
-    var granted: Date
-    var expires: Date
-    var isActive: Bool { expires > Date() }
-}
-
 /// One line in the log of every request, granted or not.
 struct PassRequest: Codable, Identifiable {
     var id = UUID()
@@ -24,7 +14,6 @@ struct PassRequest: Codable, Identifiable {
 enum PassStore {
     private static let passesKey = "passes"
     private static let logKey = "requestLog"
-    private static let blockedKey = "lastBlockedSite"
 
     static func passes() -> [Pass] {
         guard let d = SharedConfig.defaults.data(forKey: passesKey),
@@ -60,14 +49,4 @@ enum PassStore {
         if let d = try? JSONEncoder().encode(l) { SharedConfig.defaults.set(d, forKey: logKey) }
     }
 
-    /// The filter writes the last social site it stopped, so the app can open the gate for it.
-    static func noteBlocked(site: String) {
-        SharedConfig.defaults.set(["site": site, "at": Date().timeIntervalSince1970], forKey: blockedKey)
-    }
-
-    static func lastBlocked() -> (site: String, at: Date)? {
-        guard let d = SharedConfig.defaults.dictionary(forKey: blockedKey),
-              let s = d["site"] as? String, let t = d["at"] as? Double else { return nil }
-        return (s, Date(timeIntervalSince1970: t))
-    }
 }

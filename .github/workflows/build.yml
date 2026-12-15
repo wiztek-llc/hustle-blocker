@@ -85,7 +85,9 @@ jobs:
             -exportOptionsPlist ExportOptions.plist -allowProvisioningUpdates \
             -authenticationKeyPath ~/.appstoreconnect/key.p8 -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS"
           ls -la build/export
-          codesign -d --entitlements - build/HustleBlocker.xcarchive/Products/Applications/HustleBlocker.app/Contents/PlugIns/HustleFilter.appex | head -30
+          A=build/HustleBlocker.xcarchive/Products/Applications/HustleBlocker.app
+          echo "--- app entitlements"; codesign -d --entitlements - --xml "$A" | plutil -p -
+          echo "--- filter entitlements"; codesign -d --entitlements - --xml "$A"/Contents/Library/SystemExtensions/*.systemextension | plutil -p -
       - name: Remove key
         if: always()
         run: rm -rf ~/.appstoreconnect
