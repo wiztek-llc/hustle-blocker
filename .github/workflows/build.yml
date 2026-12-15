@@ -24,6 +24,10 @@ jobs:
           xcodebuild -project HustleBlocker.xcodeproj -scheme HustleBlocker -configuration Release \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" build | tee build.log | grep -E "error|warning: |BUILD" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: Ad-hoc sign for testing
+        # An unsigned Apple-silicon app shows "is damaged". Ad-hoc sign it, without the restricted
+        # entitlements (Network Extension needs a real team), so it opens with right-click > Open.
+        run: codesign --force --deep -s - build/Build/Products/Release/HustleBlocker.app && codesign -dv build/Build/Products/Release/HustleBlocker.app
       - name: Zip app
         run: cd build/Build/Products/Release && ditto -c -k --keepParent "HustleBlocker.app" "$GITHUB_WORKSPACE/HustleBlocker.zip"
       - uses: actions/upload-artifact@v4
