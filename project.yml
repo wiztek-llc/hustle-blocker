@@ -41,6 +41,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wiztek.hustleblocker
+        PROVISIONING_PROFILE_SPECIFIER: $(HB_APP_PROFILE)
     dependencies:
       - target: HustleFilter
         embed: true
@@ -79,3 +80,4 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wiztek.hustleblocker.filter
         PRODUCT_NAME: com.wiztek.hustleblocker.filter
+        PROVISIONING_PROFILE_SPECIFIER: $(HB_FILTER_PROFILE)

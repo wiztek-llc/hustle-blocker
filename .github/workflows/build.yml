@@ -4,7 +4,10 @@ on:
   workflow_dispatch:
 jobs:
   build:
+    # Unsigned test build for branches. On main only the signed job runs: two Mac jobs at once
+    # often leaves one waiting for a free runner until GitHub cancels it.
     runs-on: macos-15
+    if: github.ref != 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
       - name: Pick newest Xcode
@@ -36,40 +39,45 @@ jobs:
           path: HustleBlocker.zip
 
   signed:
-    # Signs with the team's App Store Connect API key (secrets), letting Xcode register the
-    # App IDs, App Group and Network Extension capability and manage certificates itself.
+    # Signs through the App Store Connect API (secrets): a short-lived Apple Distribution certificate and
+    # Mac App Store profiles are made for this run and removed after, so no Mac or registered device is needed.
     runs-on: macos-15
     if: github.ref == 'refs/heads/main'
+    env:
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
     steps:
       - uses: actions/checkout@v4
       - name: Pick newest Xcode
-        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)" && xcodebuild -version
       - run: brew install xcodegen && bash scripts/update-blocklist.sh && xcodegen generate
       - name: Write API key
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          mkdir -p ~/.appstoreconnect && printf '%s' "$ASC_KEY_P8" > ~/.appstoreconnect/key.p8
-          grep -q "BEGIN PRIVATE KEY" ~/.appstoreconnect/key.p8 && echo "key present"
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
+          echo "ASC_KEY_PATH=$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
+          grep -q "BEGIN PRIVATE KEY" ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 && echo "key present"
+      - name: Certificate and profiles
+        run: |
+          python3 -m pip install --quiet --break-system-packages cryptography
+          python3 scripts/asc-signing.py setup
       - name: Archive (signed)
-        env:
-          TEAM: ${{ secrets.APPLE_TEAM_ID }}
-          KID: ${{ secrets.ASC_KEY_ID }}
-          ISS: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -o pipefail
           xcodebuild -project HustleBlocker.xcodeproj -scheme HustleBlocker -configuration Release \
             -archivePath build/HustleBlocker.xcarchive archive \
-            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath ~/.appstoreconnect/key.p8 -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS" \
-            | tee archive.log | grep -E "error:|warning: .*(sign|provision|entitle)|ARCHIVE" || true
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            HB_APP_PROFILE="$HB_APP_PROFILE" HB_FILTER_PROFILE="$HB_FILTER_PROFILE" \
+            | tee archive.log | grep -E "error:|ARCHIVE" || true
           grep -q "ARCHIVE SUCCEEDED" archive.log
+          A=build/HustleBlocker.xcarchive/Products/Applications/HustleBlocker.app
+          echo "--- app entitlements"; codesign -d --entitlements - --xml "$A" | plutil -p -
+          echo "--- filter entitlements"; codesign -d --entitlements - --xml "$A"/Contents/Library/SystemExtensions/*.systemextension | plutil -p -
       - name: Export for App Store
-        env:
-          TEAM: ${{ secrets.APPLE_TEAM_ID }}
-          KID: ${{ secrets.ASC_KEY_ID }}
-          ISS: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           cat > ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -83,16 +91,21 @@ jobs:
           EOF
           xcodebuild -exportArchive -archivePath build/HustleBlocker.xcarchive -exportPath build/export \
             -exportOptionsPlist ExportOptions.plist -allowProvisioningUpdates \
-            -authenticationKeyPath ~/.appstoreconnect/key.p8 -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS"
+            -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           ls -la build/export
-          A=build/HustleBlocker.xcarchive/Products/Applications/HustleBlocker.app
-          echo "--- app entitlements"; codesign -d --entitlements - --xml "$A" | plutil -p -
-          echo "--- filter entitlements"; codesign -d --entitlements - --xml "$A"/Contents/Library/SystemExtensions/*.systemextension | plutil -p -
-      - name: Remove key
+      - name: Upload to TestFlight
+        # Needs the app record in App Store Connect. Until it exists this step fails without failing the job.
+        continue-on-error: true
+        run: |
+          xcrun altool --upload-app -f build/export/HustleBlocker.pkg -t macos \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee upload.log
+          grep -qiE "No errors uploading|UPLOAD SUCCEEDED" upload.log && echo "TESTFLIGHT UPLOAD OK"
+      - name: Clean up signing
         if: always()
-        run: rm -rf ~/.appstoreconnect
+        run: |
+          python3 scripts/asc-signing.py cleanup || true
+          rm -rf ~/.appstoreconnect
       - uses: actions/upload-artifact@v4
         with:
           name: HustleBlocker-appstore
           path: build/export
-
