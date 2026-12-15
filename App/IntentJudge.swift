@@ -21,6 +21,10 @@ struct IntentJudge {
     """
 
     func judge(intent: String, site: String, recent: [PassRequest]) async -> Verdict {
+        let provider = AIProvider.current
+        if provider != .onDevice, let key = KeyStore.get(provider), !key.isEmpty {
+            if let v = try? await CloudJudge(provider: provider, key: key).judge(prompt: Self.prompt(intent: intent, site: site, recent: recent), instructions: Self.instructions) { return v }
+        }
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *), SystemLanguageModel.default.isAvailable {
             if let v = try? await modelJudge(intent: intent, site: site, recent: recent) { return v }
@@ -44,13 +48,16 @@ struct IntentJudge {
     @available(macOS 26.0, *)
     private func modelJudge(intent: String, site: String, recent: [PassRequest]) async throws -> Verdict {
         let session = LanguageModelSession(instructions: Self.instructions)
-        let history = recent.prefix(5).map { "- \($0.site): \"\($0.intent)\" (\($0.granted ? "granted" : "denied"))" }.joined(separator: "\n")
-        let prompt = "Site: \(site)\nIntent: \"\(intent)\"\nRecent requests:\n\(history.isEmpty ? "none" : history)"
-        let r = try await session.respond(to: prompt, generating: ModelVerdict.self)
+        let r = try await session.respond(to: Self.prompt(intent: intent, site: site, recent: recent), generating: ModelVerdict.self)
         let v = r.content
         return Verdict(granted: v.grant, minutes: min(max(v.minutes, 2), 15), reason: v.reason)
     }
     #endif
+
+    static func prompt(intent: String, site: String, recent: [PassRequest]) -> String {
+        let history = recent.prefix(5).map { "- \($0.site): \"\($0.intent)\" (\($0.granted ? "granted" : "denied"))" }.joined(separator: "\n")
+        return "Site: \(site)\nIntent: \"\(intent)\"\nRecent requests:\n\(history.isEmpty ? "none" : history)"
+    }
 
     func ruleJudge(intent: String, site: String, recent: [PassRequest]) -> Verdict {
         let t = intent.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)

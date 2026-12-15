@@ -14,5 +14,10 @@ struct HustleBlockerApp: App {
             GateView().environmentObject(model)
         }
         .windowResizability(.contentSize)
+
+        Window("Hustle Blocker Settings", id: "settings") {
+            SettingsView().environmentObject(model)
+        }
+        .windowResizability(.contentSize)
     }
 }

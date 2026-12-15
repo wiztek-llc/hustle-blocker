@@ -8,6 +8,9 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: 10) {
             Toggle("Blocking on", isOn: Binding(get: { model.filterOn }, set: { model.setFilter($0) }))
                 .toggleStyle(.switch)
+            if let until = model.lockUntil, model.isLocked {
+                Label("Locked until \(until.formatted(date: .abbreviated, time: .shortened))", systemImage: "lock.fill").font(.caption)
+            }
             if !model.status.isEmpty { Text(model.status).font(.caption).foregroundStyle(.secondary) }
             Divider()
             Text("Active passes").font(.headline)
@@ -23,7 +26,8 @@ struct MenuView: View {
             Button("Ask for a pass…") { openWindow(id: "gate"); NSApp.activate(ignoringOtherApps: true) }
             Text("Last 7 days: \(weekStats)").font(.caption).foregroundStyle(.secondary)
             Divider()
-            Button("Quit") { NSApp.terminate(nil) }
+            Button("Settings…") { openWindow(id: "settings"); NSApp.activate(ignoringOtherApps: true) }
+            if !model.isLocked { Button("Quit") { NSApp.terminate(nil) } }
         }
         .padding(14)
         .frame(width: 300)

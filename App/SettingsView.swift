@@ -1,0 +1,62 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var newSite = ""
+    @State private var provider = AIProvider.current
+    @State private var apiKey = ""
+    @State private var lockDays = 30
+    @State private var confirmLock = false
+
+    var body: some View {
+        Form {
+            Section("Sites behind the AI gate") {
+                Text("Built in: " + Set(SharedConfig.socialDomains.values).sorted().joined(separator: ", "))
+                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(model.customSites, id: \.self) { site in
+                    HStack {
+                        Text(site)
+                        Spacer()
+                        if !model.isLocked {
+                            Button("Remove") { Settings.removeSite(site); model.refresh() }
+                        }
+                    }
+                }
+                HStack {
+                    TextField("Add a site, like news.ycombinator.com", text: $newSite).onSubmit(add)
+                    Button("Add", action: add).disabled(newSite.isEmpty)
+                }
+            }
+            Section("AI") {
+                Picker("Judge", selection: $provider) {
+                    ForEach(AIProvider.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .onChange(of: provider) { _, p in AIProvider.current = p; apiKey = "" }
+                .disabled(model.isLocked)
+                if provider != .onDevice {
+                    SecureField("API key (kept in your Keychain)", text: $apiKey)
+                    Button("Save key") { KeyStore.set(apiKey, for: provider); apiKey = "" }
+                }
+            }
+            Section("Lock") {
+                if let until = model.lockUntil, model.isLocked {
+                    Text("Locked until \(until.formatted(date: .abbreviated, time: .shortened)). Blocking can't be turned off and sites can't be removed until then.")
+                }
+                Stepper("Lock for \(lockDays) days", value: $lockDays, in: 1...365)
+                Button(model.isLocked ? "Extend lock" : "Start lock") { confirmLock = true }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460, height: 520)
+        .alert("Lock for \(lockDays) days?", isPresented: $confirmLock) {
+            Button("Lock it", role: .destructive) { model.lock(days: lockDays) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You won't be able to turn blocking off, remove sites, or shorten the lock until it ends.")
+        }
+    }
+
+    private func add() {
+        Settings.addSite(newSite); newSite = ""; model.refresh()
+    }
+}

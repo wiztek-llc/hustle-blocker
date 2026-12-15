@@ -16,6 +16,9 @@ enum SharedConfig {
         "snapchat.com": "Snapchat", "threads.net": "Threads", "pinterest.com": "Pinterest",
         "twitch.tv": "Twitch", "linkedin.com": "LinkedIn",
     ]
+
+    /// Every site name the gate can open: the built-in ones plus the user's own.
+    static var allSites: [String] { (Set(socialDomains.values).union(Settings.customSites)).sorted() }
 }
 
 enum DomainMatch {
@@ -27,7 +30,11 @@ enum DomainMatch {
     }
 
     static func socialSite(for host: String) -> String? {
-        for s in suffixes(of: host) { if let site = SharedConfig.socialDomains[s] { return site } }
+        let custom = Set(Settings.customSites)
+        for s in suffixes(of: host) {
+            if let site = SharedConfig.socialDomains[s] { return site }
+            if custom.contains(s) { return s }
+        }
         return nil
     }
 }
