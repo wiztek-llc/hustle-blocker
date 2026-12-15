@@ -107,7 +107,10 @@ def setup():
     STATE.write_text(json.dumps({"cert": cert_id, "profiles": []}))
     cert = x509.load_der_x509_certificate(base64.b64decode(r["data"]["attributes"]["certificateContent"]))
     pw = uuid.uuid4().hex
-    p12 = pkcs12.serialize_key_and_certificates(b"hb", key, cert, None, serialization.BestAvailableEncryption(pw.encode()))
+    # macOS `security import` can't read modern PKCS12 (AES + SHA-256 MAC): use the legacy 3DES/SHA-1 form.
+    enc = (serialization.PrivateFormat.PKCS12.encryption_builder().kdf_rounds(2048)
+           .key_cert_algorithm(pkcs12.PBES.PBESv1SHA1And3KeyTripleDESCBC).hmac_hash(hashes.SHA1()).build(pw.encode()))
+    p12 = pkcs12.serialize_key_and_certificates(b"hb", key, cert, None, enc)
     pathlib.Path("build/dist.p12").write_bytes(p12)
     keychain_import("build/dist.p12", pw)
     os.remove("build/dist.p12")
