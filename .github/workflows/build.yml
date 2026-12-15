@@ -34,3 +34,63 @@ jobs:
         with:
           name: HustleBlocker-unsigned
           path: HustleBlocker.zip
+
+  signed:
+    # Signs with the team's App Store Connect API key (secrets), letting Xcode register the
+    # App IDs, App Group and Network Extension capability and manage certificates itself.
+    runs-on: macos-15
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick newest Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - run: brew install xcodegen && bash scripts/update-blocklist.sh && xcodegen generate
+      - name: Write API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p ~/.appstoreconnect && printf '%s' "$ASC_KEY_P8" > ~/.appstoreconnect/key.p8
+          grep -q "BEGIN PRIVATE KEY" ~/.appstoreconnect/key.p8 && echo "key present"
+      - name: Archive (signed)
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KID: ${{ secrets.ASC_KEY_ID }}
+          ISS: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          set -o pipefail
+          xcodebuild -project HustleBlocker.xcodeproj -scheme HustleBlocker -configuration Release \
+            -archivePath build/HustleBlocker.xcarchive archive \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath ~/.appstoreconnect/key.p8 -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS" \
+            | tee archive.log | grep -E "error:|warning: .*(sign|provision|entitle)|ARCHIVE" || true
+          grep -q "ARCHIVE SUCCEEDED" archive.log
+      - name: Export for App Store
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KID: ${{ secrets.ASC_KEY_ID }}
+          ISS: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          cat > ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath build/HustleBlocker.xcarchive -exportPath build/export \
+            -exportOptionsPlist ExportOptions.plist -allowProvisioningUpdates \
+            -authenticationKeyPath ~/.appstoreconnect/key.p8 -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS"
+          ls -la build/export
+          codesign -d --entitlements - build/HustleBlocker.xcarchive/Products/Applications/HustleBlocker.app/Contents/PlugIns/HustleFilter.appex | head -30
+      - name: Remove key
+        if: always()
+        run: rm -rf ~/.appstoreconnect
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HustleBlocker-appstore
+          path: build/export
+

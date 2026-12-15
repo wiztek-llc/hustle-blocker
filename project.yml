@@ -26,6 +26,8 @@ targets:
         LSUIElement: true
         CFBundleDisplayName: Hustle Blocker
         HBTeamID: $(DEVELOPMENT_TEAM)
+        LSApplicationCategoryType: public.app-category.productivity
+        ITSAppUsesNonExemptEncryption: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.wiztek.hustleblocker
