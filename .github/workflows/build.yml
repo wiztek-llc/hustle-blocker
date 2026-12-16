@@ -76,6 +76,10 @@ jobs:
           grep -q "ARCHIVE SUCCEEDED" archive.log
           A=build/HustleBlocker.xcarchive/Products/Applications/HustleBlocker.app
           echo "--- app entitlements"; codesign -d --entitlements - --xml "$A" | plutil -p -
+          X="$A/Contents/Library/SystemExtensions/com.wiztek.hustleblocker.filter.systemextension/Contents/Info.plist"
+          echo "--- filter Info.plist"; plutil -p "$X"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundlePackageType' "$X")" = SYSX
+          M=$(/usr/libexec/PlistBuddy -c 'Print :NetworkExtension:NEMachServiceName' "$X"); case "$M" in "$TEAM".com.wiztek.hustleblocker.*) ;; *) echo "bad mach service $M"; exit 1;; esac
           echo "--- filter entitlements"; codesign -d --entitlements - --xml "$A"/Contents/Library/SystemExtensions/*.systemextension | plutil -p -
       - name: Export for App Store
         run: |

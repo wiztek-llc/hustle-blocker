@@ -70,6 +70,9 @@ targets:
       path: Filter/Info.plist
       properties:
         CFBundleDisplayName: Hustle Blocker Filter
+        # XcodeGen leaves this out for system extensions, and sysextd rejects the bundle without it.
+        CFBundlePackageType: SYSX
+        CFBundleExecutable: $(EXECUTABLE_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSSystemExtensionUsageDescription: Blocks adult sites and keeps social media behind your AI gate.
