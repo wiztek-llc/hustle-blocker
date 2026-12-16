@@ -11,7 +11,15 @@ struct MenuView: View {
             if let until = model.lockUntil, model.isLocked {
                 Label("Locked until \(until.formatted(date: .abbreviated, time: .shortened))", systemImage: "lock.fill").font(.caption)
             }
-            if !model.status.isEmpty { Text(model.status).font(.caption).foregroundStyle(.secondary) }
+            if !model.status.isEmpty {
+                Text(model.status).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if model.status.hasPrefix("Approve") {
+                    Button("Open System Settings") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!)
+                    }
+                }
+            }
             Divider()
             Text("Active passes").font(.headline)
             if model.passes.isEmpty { Text("None. Social media is locked.").foregroundStyle(.secondary) }
