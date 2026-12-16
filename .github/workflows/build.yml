@@ -2,6 +2,10 @@ name: Build macOS app
 on:
   push:
   workflow_dispatch:
+# One signing run at a time: the team can hold only so many distribution certificates, and each run makes one.
+concurrency:
+  group: signing-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   build:
     # Unsigned test build for branches. On main only the signed job runs: two Mac jobs at once
