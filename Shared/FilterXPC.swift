@@ -18,6 +18,8 @@ struct Pass: Codable, Identifiable, Equatable {
 /// What the app tells the filter: the user's extra sites and the passes in force.
 struct FilterConfig: Codable {
     var customSites: [String] = []
+    /// Built-in sites the user switched on (nil from an older app: none).
+    var enabledSites: [String]? = nil
     var passes: [Pass] = []
     /// When the Chrome extension last checked in, and whether it ever has.
     var extensionSeen: Date? = nil

@@ -13,6 +13,21 @@ enum Settings {
 
     static func addSite(_ raw: String) { customSites = customSites + [raw] }
 
+    /// Built-in sites behind the robot. None until the user picks them.
+    static var enabledSites: [String] {
+        get { SharedConfig.defaults.stringArray(forKey: "enabledSites") ?? [] }
+        set { SharedConfig.defaults.set(Array(Set(newValue)).sorted(), forKey: "enabledSites") }
+    }
+
+    /// Turning a site on always works. Turning one off is refused while locked.
+    @discardableResult
+    static func setSite(_ site: String, on: Bool) -> Bool {
+        if on { enabledSites = enabledSites + [site]; return true }
+        guard !isLocked else { return false }
+        enabledSites = enabledSites.filter { $0 != site }
+        return true
+    }
+
     /// Removing a site is refused while locked.
     @discardableResult
     static func removeSite(_ site: String) -> Bool {

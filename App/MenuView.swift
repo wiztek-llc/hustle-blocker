@@ -38,6 +38,9 @@ struct MenuView: View {
             if !model.passes.isEmpty { Button("End all passes now") { PassStore.revokeAll(); model.refresh() } }
             Divider()
             Button("Ask for a pass…") { openWindow(id: "gate"); NSApp.activate(ignoringOtherApps: true) }
+            if model.enabledSites.isEmpty && model.customSites.isEmpty {
+                Text("No sites behind the robot yet. Pick some in Settings.").font(.caption).foregroundStyle(.secondary)
+            }
             Text("Breaks left today: \(Settings.breakLeftToday) of \(Settings.breakMinutesPerDay) min").font(.caption)
             Text("Last 7 days: \(weekStats)").font(.caption).foregroundStyle(.secondary)
             Divider()

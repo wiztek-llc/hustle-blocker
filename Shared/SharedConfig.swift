@@ -15,7 +15,12 @@ enum SharedConfig {
         "twitch.tv": "Twitch", "linkedin.com": "LinkedIn",
     ]
 
-    static func allSites(custom: [String]) -> [String] { Set(socialDomains.values).union(custom).sorted() }
+    /// Every built-in site name, like Instagram or Reddit.
+    static var builtInSites: [String] { Set(socialDomains.values).sorted() }
+
+    static func allSites(enabled: [String], custom: [String]) -> [String] { Set(enabled).union(custom).sorted() }
+
+    static func domains(enabled: Set<String>) -> [String] { socialDomains.filter { enabled.contains($0.value) }.map(\.key) }
 }
 
 enum DomainMatch {
@@ -26,9 +31,10 @@ enum DomainMatch {
         return (0..<(parts.count - 1)).map { parts[$0...].joined(separator: ".") }
     }
 
-    static func socialSite(for host: String, custom: Set<String>) -> String? {
+    /// The gated site a host belongs to: only built-in sites the user switched on, and their own sites.
+    static func socialSite(for host: String, enabled: Set<String>, custom: Set<String>) -> String? {
         for s in suffixes(of: host) {
-            if let site = SharedConfig.socialDomains[s] { return site }
+            if let site = SharedConfig.socialDomains[s], enabled.contains(site) { return site }
             if custom.contains(s) { return s }
         }
         return nil

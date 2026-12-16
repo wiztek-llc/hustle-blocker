@@ -6,6 +6,7 @@ final class FilterState: @unchecked Sendable {
     private let lock = NSLock()
     private var config: FilterConfig
     private var custom: Set<String>
+    private var enabled: Set<String>
     private(set) var report = FilterReport()
 
     private init() {
@@ -13,16 +14,17 @@ final class FilterState: @unchecked Sendable {
             config = c
         } else { config = FilterConfig() }
         custom = Set(config.customSites)
+        enabled = Set(config.enabledSites ?? [])
     }
 
     func update(_ c: FilterConfig) {
-        lock.lock(); config = c; custom = Set(c.customSites); lock.unlock()
+        lock.lock(); config = c; custom = Set(c.customSites); enabled = Set(c.enabledSites ?? []); lock.unlock()
         if let d = try? JSONEncoder().encode(c) { UserDefaults.standard.set(d, forKey: "config") }
     }
 
     func socialSite(for host: String) -> String? {
-        lock.lock(); let c = custom; lock.unlock()
-        return DomainMatch.socialSite(for: host, custom: c)
+        lock.lock(); let c = custom; let e = enabled; lock.unlock()
+        return DomainMatch.socialSite(for: host, enabled: e, custom: c)
     }
 
     /// A gated site opens only on an active pass. Once the Chrome extension has connected, it also has to be

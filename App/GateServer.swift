@@ -128,7 +128,7 @@ extension AppModel {
 
     func site(forURL s: String) -> (host: String, site: String?) {
         let host = (URL(string: s)?.host ?? "").lowercased()
-        return (host, DomainMatch.socialSite(for: host, custom: Set(Settings.customSites)))
+        return (host, DomainMatch.socialSite(for: host, enabled: Set(Settings.enabledSites), custom: Set(Settings.customSites)))
     }
 
     func route(_ r: HTTPRequest) async -> HTTPResponse {
@@ -139,7 +139,7 @@ extension AppModel {
                   let d = try? Data(contentsOf: u) else { return .text("gate page missing", status: 500) }
             return HTTPResponse(type: "text/html; charset=utf-8", body: d)
         case "/api/sites":
-            return .json(["domains": Array(SharedConfig.socialDomains.keys) + Settings.customSites])
+            return .json(["domains": SharedConfig.domains(enabled: Set(Settings.enabledSites)) + Settings.customSites])
         case "/api/heartbeat":
             GateStore.seen()
             return .json(["ok": true])

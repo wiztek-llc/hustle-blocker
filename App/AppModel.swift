@@ -14,6 +14,7 @@ final class AppModel: ObservableObject {
     @Published var adultDomains = 0
     @Published var safeSearchOn = false
     @Published var customSites: [String] = Settings.customSites
+    @Published var enabledSites: [String] = Settings.enabledSites
     @Published var lockUntil: Date? = Settings.lockUntil
     private var lastGuardCheck = Date.distantPast
 
@@ -56,7 +57,7 @@ final class AppModel: ObservableObject {
             }
         }
         extensionAlive = GateStore.alive
-        let config = FilterConfig(customSites: Settings.customSites, passes: passes,
+        let config = FilterConfig(customSites: Settings.customSites, enabledSites: Settings.enabledSites, passes: passes,
                                   extensionSeen: GateStore.lastSeen, requireExtension: GateStore.ever)
         FilterController.shared.sync(config) { [weak self] r in
             guard let self, let r, let site = r.lastBlockedSite, let at = r.lastBlockedAt else { return }
@@ -73,6 +74,7 @@ final class AppModel: ObservableObject {
         passes = PassStore.passes().filter { $0.isActive }
         log = PassStore.log()
         customSites = Settings.customSites
+        enabledSites = Settings.enabledSites
         lockUntil = Settings.lockUntil
     }
 

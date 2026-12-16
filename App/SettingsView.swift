@@ -11,9 +11,15 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Section("Sites behind the AI gate") {
-                Text("Built in: " + Set(SharedConfig.socialDomains.values).sorted().joined(separator: ", "))
+            Section("Sites behind the robot") {
+                Text(model.isLocked ? "Locked: you can add sites, not take them off." : "Pick the sites you want the robot to guard. Adult sites are always blocked.")
                     .font(.caption).foregroundStyle(.secondary)
+                ForEach(SharedConfig.builtInSites, id: \.self) { site in
+                    Toggle(site, isOn: Binding(
+                        get: { model.enabledSites.contains(site) },
+                        set: { on in Settings.setSite(site, on: on); model.refresh() }))
+                    .disabled(model.isLocked && model.enabledSites.contains(site))
+                }
                 ForEach(model.customSites, id: \.self) { site in
                     HStack {
                         Text(site)
