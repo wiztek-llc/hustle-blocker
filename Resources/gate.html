@@ -28,6 +28,9 @@ button{font:inherit;font-weight:bold;padding:10px 14px;background:var(--red);col
 button.alt{background:var(--panel)}
 button:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--line)}
 .row{display:flex;justify-content:space-between;gap:8px}
+.breaks{display:flex;align-items:center;gap:10px;justify-content:center;color:var(--mute)}
+.meter{width:180px;height:14px;border:3px solid var(--line);background:var(--panel);box-shadow:3px 3px 0 var(--line)}
+.meter i{display:block;height:100%;background:var(--green)}
 small{color:var(--mute);text-align:center;word-break:break-all}
 </style></head>
 <body><main>
@@ -37,6 +40,7 @@ small{color:var(--mute);text-align:center;word-break:break-all}
   <form id="f"><input id="t" autocomplete="off" placeholder="Tell Hustle why you're here" autofocus>
     <button type="button" class="alt" id="mic">Talk</button><button>Send</button></form>
   <div class="row"><button type="button" class="alt" id="back">Take me back</button><button type="button" class="alt" id="voice">Voice: on</button></div>
+  <div id="breaks" class="breaks"></div>
   <small id="foot"></small>
 </main>
 <script>
@@ -80,6 +84,11 @@ function speak(text){
   speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.pitch=1.6;u.rate=1.05;
   u.onstart=()=>{talk=true};u.onend=u.onerror=()=>{talk=false;draw()};speechSynthesis.speak(u);
 }
+function showBreaks(st){
+  if(st.breakPerDay===undefined)return;
+  const pct=st.breakPerDay?Math.round(100*st.breakLeft/st.breakPerDay):0;
+  document.getElementById("breaks").innerHTML=`Breaks today <span class="meter"><i style="width:${pct}%"></i></span> ${st.breakLeft} min left`;
+}
 function say(text){msgs.push({role:"robot",text});add("robot",text);speak(text);}
 async function init(){
   const logo=document.getElementById("logo");const letter=`<span>${(host[0]||"?").toUpperCase()}</span>`;logo.innerHTML=letter;
@@ -88,6 +97,7 @@ async function init(){
   let st={site:host,goal:"",hasPass:false};
   try{st=await (await fetch("/api/state?url="+encodeURIComponent(target))).json()}catch(e){}
   document.getElementById("foot").textContent=target;
+  showBreaks(st);
   if(mode==="offtrack"){
     document.getElementById("title").textContent="Off track?";
     say(`Hold on! That page doesn't look like part of "${st.goal}".${why?" "+why:""} What do you need it for?`);
@@ -103,7 +113,10 @@ document.getElementById("f").addEventListener("submit",async e=>{
   try{r=await (await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:target,mode,messages:msgs})})).json();}
   catch(err){r={reply:"I can't reach Hustle Blocker. Is it running?",decision:"ask",minutes:0,goal:""};}
   wait.remove();busy=false;say(r.reply);
-  if(r.decision==="grant"){add("note",mode==="offtrack"?"OK, this page is allowed":`Pass: ${r.minutes} min for "${r.goal}"`);setTimeout(()=>location.replace(target),2400);}
+  if(r.decision==="break"){add("note",`Break: ${r.minutes} min`);
+    try{showBreaks(await (await fetch("/api/state?url="+encodeURIComponent(target))).json())}catch(e){}
+    setTimeout(()=>location.replace(target),2400);}
+  else if(r.decision==="grant"){add("note",mode==="offtrack"?"OK, this page is allowed":`Pass: ${r.minutes} min for "${r.goal}"`);setTimeout(()=>location.replace(target),2400);}
   else if(r.decision==="deny"){add("note no","Not this time");}
 });
 document.getElementById("back").onclick=()=>location.replace("https://www.google.com/");

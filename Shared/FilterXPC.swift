@@ -9,6 +9,8 @@ struct Pass: Codable, Identifiable, Equatable {
     var expires: Date
     /// Pages the robot let through on this pass after an off-track check.
     var allowedURLs: [String]? = nil
+    /// A break from the daily allowance: no goal, so pages aren't checked.
+    var isBreak: Bool? = nil
     var isActive: Bool { expires > Date() }
 }
 

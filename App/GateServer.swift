@@ -114,7 +114,7 @@ enum GateStore {
     static var alive: Bool { lastSeen.map { Date().timeIntervalSince($0) < 120 } ?? false }
 }
 
-struct GateState: Codable { var site: String; var host: String; var hasPass: Bool; var goal: String; var minutesLeft: Int }
+struct GateState: Codable { var site: String; var host: String; var hasPass: Bool; var goal: String; var minutesLeft: Int; var breakLeft: Int; var breakPerDay: Int }
 struct CheckRequest: Codable { var url: String; var title: String?; var text: String?; var phase: String? }
 struct ChatRequest: Codable { var url: String; var mode: String; var messages: [ChatMessage] }
 
@@ -148,7 +148,8 @@ extension AppModel {
             let (host, site) = site(forURL: url)
             let p = site.flatMap { PassStore.activePass(for: $0) }
             let left = p.map { max(0, Int($0.expires.timeIntervalSinceNow / 60)) } ?? 0
-            return .json(GateState(site: site ?? host, host: host, hasPass: p != nil, goal: p?.intent ?? "", minutesLeft: left))
+            return .json(GateState(site: site ?? host, host: host, hasPass: p != nil, goal: p?.intent ?? "", minutesLeft: left,
+                                   breakLeft: Settings.breakLeftToday, breakPerDay: Settings.breakMinutesPerDay))
         case "/api/check":
             GateStore.seen()
             guard let c = try? JSONDecoder().decode(CheckRequest.self, from: r.body) else { return .text("bad request", status: 400) }
@@ -174,7 +175,7 @@ extension AppModel {
         let (_, siteName) = site(forURL: url)
         guard let site = siteName else { return PageCheck(allow: true, reason: "", why: "") }
         guard let pass = PassStore.activePass(for: site) else { return PageCheck(allow: false, reason: "nopass", why: "") }
-        if phase == "nav" || Self.isHome(url) { return PageCheck(allow: true, reason: "", why: "") }
+        if phase == "nav" || Self.isHome(url) || pass.isBreak == true { return PageCheck(allow: true, reason: "", why: "") }
         let key = Self.pageKey(url)
         if (pass.allowedURLs ?? []).contains(key) { return PageCheck(allow: true, reason: "", why: "") }
         let cacheKey = key + "\u{1}" + title
@@ -192,15 +193,28 @@ extension AppModel {
         let site = siteName ?? host
         let pass = PassStore.activePass(for: site)
         let mode = (c.mode == "offtrack" && pass != nil) ? "offtrack" : "enter"
-        let r = await bouncer.chat(site: site, mode: mode, goal: pass?.intent, url: c.url, messages: c.messages)
+        var r = await bouncer.chat(site: site, mode: mode, goal: pass?.intent, url: c.url,
+                                   breakLeft: Settings.breakLeftToday, messages: c.messages)
         let lastUser = c.messages.last(where: { $0.role == "user" })?.text ?? ""
-        if r.decision == "grant" {
+        if r.decision == "break" {
+            let left = Settings.breakLeftToday
+            if left <= 0 {
+                r = ChatResult(reply: "Today's breaks are used up. They reset tomorrow!", decision: "deny", minutes: 0, goal: "")
+            } else {
+                r.minutes = min(max(r.minutes, 1), min(left, 30))
+                r.goal = "Break"
+                Settings.useBreak(r.minutes)
+                PassStore.grant(site: site, intent: "Break", minutes: r.minutes, isBreak: true)
+                pageCache.removeAll()
+            }
+        } else if r.decision == "grant" {
             if mode == "offtrack" { PassStore.allowURL(Self.pageKey(c.url), site: site) }
             else { PassStore.grant(site: site, intent: r.goal.isEmpty ? lastUser : r.goal, minutes: r.minutes) }
             pageCache.removeAll()
         }
         if r.decision != "ask" {
-            PassStore.append(PassRequest(site: site, intent: lastUser, date: Date(), granted: r.decision == "grant",
+            // (breaks are logged too, so the week view shows them)
+            PassStore.append(PassRequest(site: site, intent: lastUser, date: Date(), granted: r.decision == "grant" || r.decision == "break",
                                          minutes: r.minutes, reason: r.reply))
         }
         tick()   // send the new pass to the filter straight away

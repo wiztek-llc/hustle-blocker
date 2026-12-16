@@ -41,4 +41,30 @@ enum Settings {
         if let cur = lockUntil, cur > target { return }
         SharedConfig.defaults.set(target.timeIntervalSince1970, forKey: lockKey)
     }
+
+    // MARK: Break allowance: minutes a day for anything, no reason needed.
+
+    static var breakMinutesPerDay: Int {
+        get { (SharedConfig.defaults.object(forKey: "breakPerDay") as? Int) ?? 45 }
+        set {
+            // While locked the allowance can only go down.
+            if isLocked && newValue > breakMinutesPerDay { return }
+            SharedConfig.defaults.set(min(max(newValue, 0), 240), forKey: "breakPerDay")
+        }
+    }
+
+    private static var today: String {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f.string(from: Date())
+    }
+
+    static var breakUsedToday: Int {
+        SharedConfig.defaults.string(forKey: "breakDay") == today ? SharedConfig.defaults.integer(forKey: "breakUsed") : 0
+    }
+
+    static var breakLeftToday: Int { max(0, breakMinutesPerDay - breakUsedToday) }
+
+    static func useBreak(_ minutes: Int) {
+        SharedConfig.defaults.set(today, forKey: "breakDay")
+        SharedConfig.defaults.set(breakUsedToday + minutes, forKey: "breakUsed")
+    }
 }

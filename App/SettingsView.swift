@@ -7,6 +7,7 @@ struct SettingsView: View {
     @State private var apiKey = ""
     @State private var lockDays = 30
     @State private var confirmLock = false
+    @State private var breakPerDay = Settings.breakMinutesPerDay
 
     var body: some View {
         Form {
@@ -37,6 +38,12 @@ struct SettingsView: View {
                     SecureField("API key (kept in your Keychain)", text: $apiKey)
                     Button("Save key") { KeyStore.set(apiKey, for: provider); apiKey = "" }
                 }
+            }
+            Section("Breaks") {
+                Stepper("Break allowance: \(breakPerDay) min a day", value: $breakPerDay, in: 0...240, step: 5)
+                    .onChange(of: breakPerDay) { _, v in Settings.breakMinutesPerDay = v; breakPerDay = Settings.breakMinutesPerDay }
+                Text(model.isLocked ? "Locked: you can lower it, not raise it." : "Ask the robot for a break and it comes out of this, no reason needed.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             CapsuleView()
             Section("Lock") {

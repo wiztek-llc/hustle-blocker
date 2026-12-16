@@ -38,6 +38,7 @@ struct MenuView: View {
             if !model.passes.isEmpty { Button("End all passes now") { PassStore.revokeAll(); model.refresh() } }
             Divider()
             Button("Ask for a pass…") { openWindow(id: "gate"); NSApp.activate(ignoringOtherApps: true) }
+            Text("Breaks left today: \(Settings.breakLeftToday) of \(Settings.breakMinutesPerDay) min").font(.caption)
             Text("Last 7 days: \(weekStats)").font(.caption).foregroundStyle(.secondary)
             Divider()
             Button("Settings…") { openWindow(id: "settings"); NSApp.activate(ignoringOtherApps: true) }

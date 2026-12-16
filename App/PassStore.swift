@@ -25,10 +25,12 @@ enum PassStore {
         passes().first { $0.site == site && $0.isActive }
     }
 
-    static func grant(site: String, intent: String, minutes: Int) {
-        var p = passes().filter { $0.isActive }
+    static func grant(site: String, intent: String, minutes: Int, isBreak: Bool = false) {
+        var p = passes().filter { $0.isActive && $0.site != site }
         let now = Date()
-        p.append(Pass(site: site, intent: intent, granted: now, expires: now.addingTimeInterval(Double(minutes) * 60)))
+        var pass = Pass(site: site, intent: intent, granted: now, expires: now.addingTimeInterval(Double(minutes) * 60))
+        if isBreak { pass.isBreak = true }
+        p.append(pass)
         save(p)
     }
 

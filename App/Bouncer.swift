@@ -11,7 +11,7 @@ struct PageCheck: Codable { var allow: Bool; var reason: String; var why: String
 /// they open against that goal. Cloud model if the user set a key, Apple's on-device model on macOS 26,
 /// and simple rules otherwise.
 struct Bouncer {
-    static func chatInstructions(site: String, mode: String, goal: String?, url: String) -> String {
+    static func chatInstructions(site: String, mode: String, goal: String?, url: String, breakLeft: Int) -> String {
         var s = """
         You are Hustle, a small friendly robot who guards distracting websites for the user. Right now you guard \(site).
         Talk like a kind, plain-spoken friend: one or two short sentences, at most one question at a time. No lectures.
@@ -21,6 +21,10 @@ struct Bouncer {
         When you grant, set goal to a one-line summary of the task (it is used to check every page they open) and minutes to \
         what the task really needs, 5 to 30.
         decision: ask while you still need to know more, grant to let them in, deny to say no.
+        Breaks are allowed: the user has a daily break allowance with \(breakLeft) minutes left today. If they say they want \
+        a break, to relax, chill or just watch something for fun, don't argue: use decision break, with minutes as long as they \
+        asked for, or 15 if they didn't say, at most \(min(breakLeft, 30)). If 0 minutes are left, kindly say today's breaks \
+        are used up and they reset tomorrow, and use deny.
         """
         if mode == "offtrack", let goal {
             s += "\nThey already have a pass for: \"\(goal)\". They tried to open \(url), which looked off track. Hear their reason. "
@@ -44,17 +48,17 @@ struct Bouncer {
         m.map { ($0.role == "user" ? "User: " : "Hustle: ") + $0.text }.joined(separator: "\n") + "\nHustle:"
     }
 
-    func chat(site: String, mode: String, goal: String?, url: String, messages: [ChatMessage]) async -> ChatResult {
-        let sys = Self.chatInstructions(site: site, mode: mode, goal: goal, url: url)
+    func chat(site: String, mode: String, goal: String?, url: String, breakLeft: Int, messages: [ChatMessage]) async -> ChatResult {
+        let sys = Self.chatInstructions(site: site, mode: mode, goal: goal, url: url, breakLeft: breakLeft)
         let user = Self.transcript(messages)
         let provider = AIProvider.current
         if provider != .onDevice, let key = KeyStore.get(provider), !key.isEmpty,
            let o = try? await CloudJudge(provider: provider, key: key).ask(
-               system: sys + "\nAnswer with only JSON: {\"reply\": string, \"decision\": \"ask\" or \"grant\" or \"deny\", \"minutes\": int, \"goal\": string}.",
+               system: sys + "\nAnswer with only JSON: {\"reply\": string, \"decision\": \"ask\" or \"grant\" or \"break\" or \"deny\", \"minutes\": int, \"goal\": string}.",
                user: user) {
             return ChatResult(reply: (o["reply"] as? String) ?? "Tell me a bit more?",
                               decision: (o["decision"] as? String) ?? "ask",
-                              minutes: min(max((o["minutes"] as? Int) ?? 10, 5), 30),
+                              minutes: min(max((o["minutes"] as? Int) ?? 10, 1), 30),
                               goal: (o["goal"] as? String) ?? "")
         }
         #if canImport(FoundationModels)
@@ -63,7 +67,7 @@ struct Bouncer {
             return r
         }
         #endif
-        return ruleChat(site: site, mode: mode, messages: messages)
+        return ruleChat(site: site, mode: mode, breakLeft: breakLeft, messages: messages)
     }
 
     func check(url: String, title: String, text: String, site: String, goal: String) async -> PageCheck {
@@ -97,8 +101,16 @@ struct Bouncer {
         return feeds.contains { f in f.hasSuffix("/") ? p.hasPrefix(f) : (p == f || p.hasPrefix(f + "/")) }
     }
 
-    private func ruleChat(site: String, mode: String, messages: [ChatMessage]) -> ChatResult {
+    private func ruleChat(site: String, mode: String, breakLeft: Int, messages: [ChatMessage]) -> ChatResult {
         let last = messages.last(where: { $0.role == "user" })?.text ?? ""
+        let l = last.lowercased()
+        if mode == "enter", ["break", "relax", "chill", "rest", "for fun", "unwind"].contains(where: { l.contains($0) }) {
+            if breakLeft <= 0 {
+                return ChatResult(reply: "Today's breaks are used up. They reset tomorrow!", decision: "deny", minutes: 0, goal: "")
+            }
+            let m = min(15, breakLeft)
+            return ChatResult(reply: "Fair, everyone needs one. Enjoy \(m) minutes!", decision: "break", minutes: m, goal: "Break")
+        }
         let v = IntentJudge().ruleJudge(intent: last, site: site, recent: [])
         if v.granted {
             return ChatResult(reply: mode == "offtrack" ? "OK, that makes sense. Go ahead." : "Sounds like a real task. You've got \(max(v.minutes, 5)) minutes. Stay on it!",
@@ -113,9 +125,9 @@ struct Bouncer {
     struct ChatTurn {
         @Guide(description: "What Hustle says: one or two short, warm sentences")
         var reply: String
-        @Guide(description: "ask to keep talking, grant to let them in, deny to say no", .anyOf(["ask", "grant", "deny"]))
+        @Guide(description: "ask to keep talking, grant to let them in for a task, break for a break from the allowance, deny to say no", .anyOf(["ask", "grant", "break", "deny"]))
         var decision: String
-        @Guide(description: "Minutes of access if granting, 5 to 30", .range(5...30))
+        @Guide(description: "Minutes of access if granting or giving a break, 1 to 30", .range(1...30))
         var minutes: Int
         @Guide(description: "One-line summary of the task if granting, otherwise empty")
         var goal: String
@@ -133,7 +145,7 @@ struct Bouncer {
     @available(macOS 26.0, *)
     private func modelChat(sys: String, user: String) async throws -> ChatResult {
         let r = try await LanguageModelSession(instructions: sys).respond(to: user, generating: ChatTurn.self).content
-        return ChatResult(reply: r.reply, decision: r.decision, minutes: min(max(r.minutes, 5), 30), goal: r.goal)
+        return ChatResult(reply: r.reply, decision: r.decision, minutes: min(max(r.minutes, 1), 30), goal: r.goal)
     }
 
     @available(macOS 26.0, *)
