@@ -8,6 +8,9 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: 10) {
             Toggle("Blocking on", isOn: Binding(get: { model.filterOn }, set: { model.setFilter($0) }))
                 .toggleStyle(.switch)
+            Label(model.safeSearchOn ? "SafeSearch locked on" : "SafeSearch off: allow it in System Settings › Network › Filters",
+                  systemImage: model.safeSearchOn ? "checkmark.shield" : "exclamationmark.shield")
+                .font(.caption).fixedSize(horizontal: false, vertical: true)
             if let until = model.lockUntil, model.isLocked {
                 Label("Locked until \(until.formatted(date: .abbreviated, time: .shortened))", systemImage: "lock.fill").font(.caption)
             }

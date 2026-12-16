@@ -25,7 +25,7 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
         com.apple.security.application-groups: ["$(TeamIdentifierPrefix)com.wiztek.hustleblocker"]
-        com.apple.developer.networking.networkextension: [content-filter-provider]
+        com.apple.developer.networking.networkextension: [content-filter-provider, dns-settings]
         com.apple.developer.system-extension.install: true
     info:
       path: App/Info.plist

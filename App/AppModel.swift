@@ -12,6 +12,7 @@ final class AppModel: ObservableObject {
     @Published var gateSite: String = "Instagram"
     @Published var pendingGate = false
     @Published var adultDomains = 0
+    @Published var safeSearchOn = false
     @Published var customSites: [String] = Settings.customSites
     @Published var lockUntil: Date? = Settings.lockUntil
     private var lastGuardCheck = Date.distantPast
@@ -38,6 +39,10 @@ final class AppModel: ObservableObject {
             FilterController.shared.isEnabled { [weak self] on in
                 self?.filterOn = on
                 if !on { FilterController.shared.setEnabled(true) { self?.filterOn = $0 } }
+            }
+            SafeDNS.isEnabled { [weak self] on in
+                self?.safeSearchOn = on
+                if !on { SafeDNS.setEnabled(true) { ok, _ in self?.safeSearchOn = ok } }
             }
         }
         let config = FilterConfig(customSites: Settings.customSites, passes: passes)
@@ -70,6 +75,7 @@ final class AppModel: ObservableObject {
     func loadFilterState() {
         FilterController.shared.onStatus = { [weak self] in self?.status = $0 }
         FilterController.shared.isEnabled { [weak self] in self?.filterOn = $0 }
+        SafeDNS.isEnabled { [weak self] in self?.safeSearchOn = $0 }
         // Install or update the system extension on every launch; it's a no-op once current.
         FilterController.shared.activate(thenEnable: Settings.isLocked)
     }
@@ -80,8 +86,16 @@ final class AppModel: ObservableObject {
             filterOn = true
             return
         }
-        if on { FilterController.shared.activate(thenEnable: true) }
-        else { FilterController.shared.setEnabled(false) { [weak self] in self?.filterOn = $0 } }
+        if on {
+            FilterController.shared.activate(thenEnable: true)
+            SafeDNS.setEnabled(true) { [weak self] ok, err in
+                self?.safeSearchOn = ok
+                if let err { self?.status = "SafeSearch: \(err)" }
+            }
+        } else {
+            FilterController.shared.setEnabled(false) { [weak self] in self?.filterOn = $0 }
+            SafeDNS.setEnabled(false) { [weak self] ok, _ in self?.safeSearchOn = ok }
+        }
     }
 
     func ask(intent: String, site: String) async -> Verdict {
