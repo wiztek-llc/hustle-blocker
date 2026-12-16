@@ -94,12 +94,11 @@ jobs:
             -authenticationKeyPath "$ASC_KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
           ls -la build/export
       - name: Upload to TestFlight
-        # Needs the app record in App Store Connect. Until it exists this step fails without failing the job.
-        continue-on-error: true
         run: |
           xcrun altool --upload-app -f build/export/HustleBlocker.pkg -t macos \
             --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee upload.log
           grep -qiE "No errors uploading|UPLOAD SUCCEEDED" upload.log && echo "TESTFLIGHT UPLOAD OK"
+          ! grep -q "UPLOAD FAILED" upload.log
       - name: Clean up signing
         if: always()
         run: |
