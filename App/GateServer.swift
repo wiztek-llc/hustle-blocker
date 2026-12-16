@@ -115,7 +115,7 @@ enum GateStore {
 }
 
 struct GateState: Codable { var site: String; var host: String; var hasPass: Bool; var goal: String; var minutesLeft: Int }
-struct CheckRequest: Codable { var url: String; var title: String? }
+struct CheckRequest: Codable { var url: String; var title: String?; var text: String?; var phase: String? }
 struct ChatRequest: Codable { var url: String; var mode: String; var messages: [ChatMessage] }
 
 extension AppModel {
@@ -152,7 +152,7 @@ extension AppModel {
         case "/api/check":
             GateStore.seen()
             guard let c = try? JSONDecoder().decode(CheckRequest.self, from: r.body) else { return .text("bad request", status: 400) }
-            return .json(await checkPage(c.url, title: c.title ?? ""))
+            return .json(await checkPage(c.url, title: c.title ?? "", text: c.text ?? "", phase: c.phase ?? "content"))
         case "/api/chat":
             guard let c = try? JSONDecoder().decode(ChatRequest.self, from: r.body) else { return .text("bad request", status: 400) }
             return .json(await chatTurn(c))
@@ -161,18 +161,28 @@ extension AppModel {
         }
     }
 
-    func checkPage(_ url: String, title: String) async -> PageCheck {
+    /// Home pages pass without a check: you need them to search.
+    static func isHome(_ s: String) -> Bool {
+        guard let u = URL(string: s) else { return false }
+        let p = u.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return p.isEmpty
+    }
+
+    /// phase "nav": before the page loads, only the pass is checked. phase "content": the page's readable text is
+    /// judged against the goal.
+    func checkPage(_ url: String, title: String, text: String, phase: String) async -> PageCheck {
         let (_, siteName) = site(forURL: url)
         guard let site = siteName else { return PageCheck(allow: true, reason: "", why: "") }
         guard let pass = PassStore.activePass(for: site) else { return PageCheck(allow: false, reason: "nopass", why: "") }
+        if phase == "nav" || Self.isHome(url) { return PageCheck(allow: true, reason: "", why: "") }
         let key = Self.pageKey(url)
         if (pass.allowedURLs ?? []).contains(key) { return PageCheck(allow: true, reason: "", why: "") }
-        let cacheKey = key + (title.isEmpty ? "" : "\u{1}" + title)
+        let cacheKey = key + "\u{1}" + title
         if let c = pageCache[cacheKey], c.date > pass.granted { return c.check }
-        let v = await bouncer.check(url: url, title: title, site: site, goal: pass.intent)
+        let v = await bouncer.check(url: url, title: title, text: text, site: site, goal: pass.intent)
         pageCache[cacheKey] = (v, Date())
         if !v.allow {
-            PassStore.append(PassRequest(site: site, intent: "Opened \(key)", date: Date(), granted: false, minutes: 0, reason: v.why))
+            PassStore.append(PassRequest(site: site, intent: "Opened \(title.isEmpty ? key : title)", date: Date(), granted: false, minutes: 0, reason: v.why))
         }
         return v
     }

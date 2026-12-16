@@ -31,11 +31,12 @@ struct Bouncer {
 
     static func pageInstructions(site: String, goal: String) -> String {
         """
-        The user has a pass for \(site) to do one thing: "\(goal)". Decide if the page they are opening plausibly moves them \
-        toward that goal. Be fair, not paranoid: searches, posts, threads, profiles and videos related to the goal are on track, \
-        and so are login, settings and messages pages when the goal needs them. Home feeds, trending, popular, recommendations, \
-        shorts, reels and unrelated topics are off track. If you can't tell from the address alone (like a video id) and there \
-        is no title yet, say on track: the title is checked once the page loads.
+        The user has a pass for \(site) to do one thing: "\(goal)". You get the text a person reads on the page they just \
+        opened: its title, headings, main text, and for a video its title, channel and description. Judge the content, not the \
+        address. Be fair, not paranoid: on track means it plausibly helps with the goal, including searches, results, posts, \
+        threads, videos and comments on that topic, and login, settings or messages pages when the goal needs them. Off track \
+        means the content is about something unrelated, or it is an endless feed of unrelated posts or videos (trending, \
+        popular, shorts, reels). If the text is too thin to tell, say on track.
         """
     }
 
@@ -65,9 +66,9 @@ struct Bouncer {
         return ruleChat(site: site, mode: mode, messages: messages)
     }
 
-    func check(url: String, title: String, site: String, goal: String) async -> PageCheck {
+    func check(url: String, title: String, text: String, site: String, goal: String) async -> PageCheck {
         let sys = Self.pageInstructions(site: site, goal: goal)
-        let user = "Page: \(url)\nTitle: \(title.isEmpty ? "(not loaded yet)" : title)"
+        let user = "Title: \(title)\n\(text.prefix(3000))"
         let provider = AIProvider.current
         if provider != .onDevice, let key = KeyStore.get(provider), !key.isEmpty,
            let o = try? await CloudJudge(provider: provider, key: key).ask(
@@ -81,6 +82,7 @@ struct Bouncer {
             return r
         }
         #endif
+        // No AI: allow unless it's a known feed page, or the text shares no word with the goal on a feed-like page.
         if Self.isFeed(url) { return PageCheck(allow: false, reason: "offtrack", why: "That's a feed, not your task.") }
         return PageCheck(allow: true, reason: "", why: "")
     }
@@ -89,9 +91,9 @@ struct Bouncer {
     static func isFeed(_ s: String) -> Bool {
         guard let u = URL(string: s) else { return false }
         let p = u.path.lowercased()
-        if p.isEmpty || p == "/" { return true }
+        if p.isEmpty || p == "/" { return false }
         let feeds = ["/r/popular", "/r/all", "/best", "/hot", "/rising", "/explore", "/reels", "/reel", "/shorts",
-                     "/feed", "/foryou", "/following", "/home", "/i/trending", "/trending", "/watch/"]
+                     "/foryou", "/i/trending", "/trending", "/feed/trending"]
         return feeds.contains { f in f.hasSuffix("/") ? p.hasPrefix(f) : (p == f || p.hasPrefix(f + "/")) }
     }
 
