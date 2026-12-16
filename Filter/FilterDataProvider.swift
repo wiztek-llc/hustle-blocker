@@ -1,5 +1,6 @@
 import NetworkExtension
 import Foundation
+import Security
 
 /// The content filter. Adult domains are always dropped. Gated social domains are dropped
 /// unless the app has sent an active pass for that site.
@@ -48,11 +49,30 @@ final class FilterDataProvider: NEFilterDataProvider {
         if DomainMatch.suffixes(of: host).contains(where: { Self.otherResolvers.contains($0) }) { return .drop() }
         if DomainMatch.suffixes(of: host).contains(where: { adult.contains($0) }) { return .drop() }
         if let site = FilterState.shared.socialSite(for: host) {
-            if FilterState.shared.allows(site: site, app: flow.sourceAppIdentifier) { return .allow() }
+            if FilterState.shared.allows(site: site, app: Self.signingID(flow.sourceAppAuditToken)) { return .allow() }
             FilterState.shared.noteBlocked(site)
             return .drop()
         }
         return .allow()
+    }
+
+    /// The code-signing identifier of the app that opened the flow, like com.google.Chrome.helper.
+    /// (NEFilterFlow.sourceAppIdentifier is iOS-only; on macOS the audit token is the way.)
+    private static var idCache: [Data: String] = [:]
+    private static let idLock = NSLock()
+    static func signingID(_ token: Data?) -> String? {
+        guard let token else { return nil }
+        idLock.lock(); if let c = idCache[token] { idLock.unlock(); return c }; idLock.unlock()
+        var code: SecCode?
+        guard SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributeAudit: token] as CFDictionary, [], &code) == errSecSuccess,
+              let code else { return nil }
+        var sc: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &sc) == errSecSuccess, let sc else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(sc, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let d = info as? [String: Any], let id = d[kSecCodeInfoIdentifier as String] as? String else { return nil }
+        idLock.lock(); if idCache.count > 500 { idCache.removeAll() }; idCache[token] = id; idLock.unlock()
+        return id
     }
 
     private static func host(of flow: NEFilterFlow) -> String? {
