@@ -72,16 +72,16 @@ def ensure_bundle(identifier, name, caps):
     return bid
 
 
-def keychain_import(p12, password):
+def keychain_import(p12, phrase):
     kc = os.path.expanduser("~/Library/Keychains/hb-signing.keychain-db")
-    kp = uuid.uuid4().hex
+    kc_phrase = uuid.uuid4().hex
     run = lambda *a: subprocess.run(a, check=True)
     subprocess.run(["security", "delete-keychain", kc], capture_output=True)
-    run("security", "create-keychain", "-p", kp, kc)
+    run("security", "create-keychain", "-p", kc_phrase, kc)
     run("security", "set-keychain-settings", "-lut", "21600", kc)
-    run("security", "unlock-keychain", "-p", kp, kc)
-    run("security", "import", p12, "-k", kc, "-P", password, "-T", "/usr/bin/codesign", "-T", "/usr/bin/security")
-    run("security", "set-key-partition-list", "-S", "apple-tool:,apple:,codesign:", "-s", "-k", kp, kc)
+    run("security", "unlock-keychain", "-p", kc_phrase, kc)
+    run("security", "import", p12, "-k", kc, "-P", phrase, "-T", "/usr/bin/codesign", "-T", "/usr/bin/security")
+    run("security", "set-key-partition-list", "-S", "apple-tool:,apple:,codesign:", "-s", "-k", kc_phrase, kc)
     cur = subprocess.run(["security", "list-keychains", "-d", "user"], capture_output=True, text=True).stdout.split()
     run("security", "list-keychains", "-d", "user", "-s", kc, *[c.strip('"') for c in cur])
     return kc
@@ -106,13 +106,13 @@ def setup():
     cert_id = r["data"]["id"]
     STATE.write_text(json.dumps({"cert": cert_id, "profiles": []}))
     cert = x509.load_der_x509_certificate(base64.b64decode(r["data"]["attributes"]["certificateContent"]))
-    pw = uuid.uuid4().hex
+    p12_phrase = uuid.uuid4().hex  # made fresh each run, used once, never stored
     # macOS `security import` can't read modern PKCS12 (AES + SHA-256 MAC): use the legacy 3DES/SHA-1 form.
     enc = (serialization.PrivateFormat.PKCS12.encryption_builder().kdf_rounds(2048)
-           .key_cert_algorithm(pkcs12.PBES.PBESv1SHA1And3KeyTripleDESCBC).hmac_hash(hashes.SHA1()).build(pw.encode()))
+           .key_cert_algorithm(pkcs12.PBES.PBESv1SHA1And3KeyTripleDESCBC).hmac_hash(hashes.SHA1()).build(p12_phrase.encode()))
     p12 = pkcs12.serialize_key_and_certificates(b"hb", key, cert, None, enc)
     pathlib.Path("build/dist.p12").write_bytes(p12)
-    keychain_import("build/dist.p12", pw)
+    keychain_import("build/dist.p12", p12_phrase)
     os.remove("build/dist.p12")
     print("certificate", cert_id, cert.subject.rfc4514_string())
 
