@@ -11,7 +11,7 @@
     const parts = [];
     const h = location.hostname;
     if (/youtube\.com$/.test(h)) {
-      parts.push("Video: " + clean(document.querySelector("h1.ytd-watch-metadata, #title h1, h1")?.innerText));
+      parts.push("Video: " + (clean(document.querySelector("ytd-watch-metadata h1, h1.ytd-watch-metadata, #title h1")?.innerText) || document.title.replace(/ - YouTube$/, "")));
       parts.push("Channel: " + clean(document.querySelector("#owner #channel-name, ytd-channel-name")?.innerText));
       parts.push("Description: " + clean(document.querySelector("#description-inline-expander, #description")?.innerText).slice(0, 600));
       const sq = new URLSearchParams(location.search).get("search_query"); if (sq) parts.push("Search: " + sq);
