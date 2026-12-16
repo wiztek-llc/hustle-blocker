@@ -41,7 +41,8 @@ jobs:
   signed:
     # Signs through the App Store Connect API (secrets): a short-lived Apple Distribution certificate and
     # Mac App Store profiles are made for this run and removed after, so no Mac or registered device is needed.
-    runs-on: macos-15
+    # Apple-silicon runners are often full and GitHub cancels the job; Intel runners queue much shorter.
+    runs-on: macos-15-intel
     if: github.ref == 'refs/heads/main'
     env:
       TEAM: ${{ secrets.APPLE_TEAM_ID }}
