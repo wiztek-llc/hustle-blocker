@@ -18,12 +18,15 @@ targets:
       - Shared
       - path: Resources/timelock.js
         buildPhase: resources
+      - path: Resources/gate.html
+        buildPhase: resources
     entitlements:
       # XcodeGen writes this file from these properties: an entitlements file with no properties comes out empty.
       path: App/HustleBlocker.entitlements
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
+        com.apple.security.network.server: true
         com.apple.security.application-groups: ["$(TeamIdentifierPrefix)com.wiztek.hustleblocker"]
         com.apple.developer.networking.networkextension: [content-filter-provider, dns-settings]
         com.apple.developer.system-extension.install: true

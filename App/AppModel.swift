@@ -20,12 +20,22 @@ final class AppModel: ObservableObject {
     private var timer: Timer?
     private var lastSeenBlock = Date()
     let judge = IntentJudge()
+    let bouncer = Bouncer()
+    var pageCache: [String: (check: PageCheck, date: Date)] = [:]
+    private var server: GateServer?
+    @Published var extensionAlive = false
 
     init() {
         refresh()
         loadFilterState()
         try? SMAppService.mainApp.register()   // start at login
         lastSeenBlock = Date()
+        let server = GateServer { [weak self] req in
+            guard let self else { return .text("gone", status: 500) }
+            return await self.route(req)
+        }
+        server.start()
+        self.server = server
         timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -45,11 +55,13 @@ final class AppModel: ObservableObject {
                 if !on { SafeDNS.setEnabled(true) { ok, _ in self?.safeSearchOn = ok } }
             }
         }
-        let config = FilterConfig(customSites: Settings.customSites, passes: passes)
+        extensionAlive = GateStore.alive
+        let config = FilterConfig(customSites: Settings.customSites, passes: passes,
+                                  extensionSeen: GateStore.lastSeen, requireExtension: GateStore.ever)
         FilterController.shared.sync(config) { [weak self] r in
             guard let self, let r, let site = r.lastBlockedSite, let at = r.lastBlockedAt else { return }
             self.adultDomains = r.adultDomains
-            if at > self.lastSeenBlock, PassStore.activePass(for: site) == nil {
+            if at > self.lastSeenBlock, PassStore.activePass(for: site) == nil, !GateStore.alive {
                 self.lastSeenBlock = at
                 self.gateSite = site
                 self.pendingGate = true

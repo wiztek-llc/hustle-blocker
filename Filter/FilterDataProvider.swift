@@ -48,7 +48,7 @@ final class FilterDataProvider: NEFilterDataProvider {
         if DomainMatch.suffixes(of: host).contains(where: { Self.otherResolvers.contains($0) }) { return .drop() }
         if DomainMatch.suffixes(of: host).contains(where: { adult.contains($0) }) { return .drop() }
         if let site = FilterState.shared.socialSite(for: host) {
-            if FilterState.shared.hasPass(for: site) { return .allow() }
+            if FilterState.shared.allows(site: site, app: flow.sourceAppIdentifier) { return .allow() }
             FilterState.shared.noteBlocked(site)
             return .drop()
         }

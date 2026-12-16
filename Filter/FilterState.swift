@@ -25,10 +25,17 @@ final class FilterState: @unchecked Sendable {
         return DomainMatch.socialSite(for: host, custom: c)
     }
 
-    func hasPass(for site: String) -> Bool {
+    /// A gated site opens only on an active pass. Once the Chrome extension has connected, it also has to be
+    /// Chrome asking and the extension has to be alive, so the robot's page checks can't be skipped.
+    func allows(site: String, app: String?) -> Bool {
         lock.lock(); defer { lock.unlock() }
         let now = Date()
-        return config.passes.contains { $0.site == site && $0.expires > now }
+        guard config.passes.contains(where: { $0.site == site && $0.expires > now }) else { return false }
+        if config.requireExtension == true {
+            guard let seen = config.extensionSeen, now.timeIntervalSince(seen) < 120 else { return false }
+            guard let app, app.contains("com.google.Chrome") else { return false }
+        }
+        return true
     }
 
     func noteBlocked(_ site: String) {

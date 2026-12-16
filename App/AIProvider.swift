@@ -42,8 +42,8 @@ struct CloudJudge {
     let provider: AIProvider
     let key: String
 
-    func judge(prompt: String, instructions: String) async throws -> Verdict {
-        let ask = instructions + "\nAnswer with only JSON: {\"grant\": bool, \"minutes\": int, \"reason\": string}."
+    /// Sends one system + user prompt and returns the JSON object the model answered with.
+    func ask(system: String, user: String, maxTokens: Int = 300) async throws -> [String: Any] {
         var req: URLRequest
         let body: [String: Any]
         switch provider {
@@ -51,13 +51,13 @@ struct CloudJudge {
             req = URLRequest(url: URL(string: "https://api.openai.com/v1/chat/completions")!)
             req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
             body = ["model": "gpt-4o-mini", "response_format": ["type": "json_object"],
-                    "messages": [["role": "system", "content": ask], ["role": "user", "content": prompt]]]
+                    "messages": [["role": "system", "content": system], ["role": "user", "content": user]]]
         case .anthropic:
             req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
             req.setValue(key, forHTTPHeaderField: "x-api-key")
             req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-            body = ["model": "claude-3-5-haiku-latest", "max_tokens": 200, "system": ask,
-                    "messages": [["role": "user", "content": prompt]]]
+            body = ["model": "claude-3-5-haiku-latest", "max_tokens": maxTokens, "system": system,
+                    "messages": [["role": "user", "content": user]]]
         case .onDevice:
             throw URLError(.unsupportedURL)
         }
@@ -74,8 +74,15 @@ struct CloudJudge {
             text = ((root?["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
         }
         guard let start = text.firstIndex(of: "{"), let end = text.lastIndex(of: "}"),
-              let obj = try JSONSerialization.jsonObject(with: Data(text[start...end].utf8)) as? [String: Any],
-              let grant = obj["grant"] as? Bool else { throw URLError(.cannotParseResponse) }
+              let obj = try JSONSerialization.jsonObject(with: Data(text[start...end].utf8)) as? [String: Any]
+        else { throw URLError(.cannotParseResponse) }
+        return obj
+    }
+
+    func judge(prompt: String, instructions: String) async throws -> Verdict {
+        let obj = try await ask(system: instructions + "\nAnswer with only JSON: {\"grant\": bool, \"minutes\": int, \"reason\": string}.",
+                                user: prompt, maxTokens: 200)
+        guard let grant = obj["grant"] as? Bool else { throw URLError(.cannotParseResponse) }
         let minutes = (obj["minutes"] as? Int) ?? 5
         return Verdict(granted: grant, minutes: min(max(minutes, 2), 15), reason: (obj["reason"] as? String) ?? "")
     }

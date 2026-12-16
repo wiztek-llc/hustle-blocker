@@ -7,6 +7,8 @@ struct Pass: Codable, Identifiable, Equatable {
     var intent: String
     var granted: Date
     var expires: Date
+    /// Pages the robot let through on this pass after an off-track check.
+    var allowedURLs: [String]? = nil
     var isActive: Bool { expires > Date() }
 }
 
@@ -15,6 +17,9 @@ struct Pass: Codable, Identifiable, Equatable {
 struct FilterConfig: Codable {
     var customSites: [String] = []
     var passes: [Pass] = []
+    /// When the Chrome extension last checked in, and whether it ever has.
+    var extensionSeen: Date? = nil
+    var requireExtension: Bool? = nil
 }
 
 /// What the filter tells the app: the last gated site it stopped.

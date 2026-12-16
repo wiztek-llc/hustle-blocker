@@ -32,6 +32,14 @@ enum PassStore {
         save(p)
     }
 
+    /// Lets one page through on the active pass, after the robot agreed it serves the goal.
+    static func allowURL(_ key: String, site: String) {
+        var p = passes()
+        guard let i = p.firstIndex(where: { $0.site == site && $0.isActive }) else { return }
+        p[i].allowedURLs = (p[i].allowedURLs ?? []) + [key]
+        save(p)
+    }
+
     static func revokeAll() { save([]) }
 
     private static func save(_ p: [Pass]) {

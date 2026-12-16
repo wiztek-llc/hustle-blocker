@@ -1,0 +1,118 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Hustle Blocker</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#20242b;--panel:#2c323b;--ink:#f2efe6;--line:#0d0f12;--red:#e8483b;--blue:#3d6b9e;--green:#5fd068;--mute:#8a929c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 ui-monospace,Menlo,monospace;display:flex;justify-content:center;min-height:100vh}
+main{width:min(660px,94vw);padding:36px 0;display:flex;flex-direction:column;gap:18px}
+.top{display:flex;align-items:center;justify-content:center;gap:22px}
+.logo{width:104px;height:104px;background:var(--ink);border:4px solid var(--line);box-shadow:6px 6px 0 var(--line);display:grid;place-items:center}
+.logo img{width:72px;height:72px;image-rendering:pixelated}
+.logo span{font-size:48px;font-weight:bold;color:var(--line)}
+.bar{width:40px;height:8px;background:var(--red);box-shadow:0 4px 0 var(--line)}
+#robot{width:152px;height:152px;shape-rendering:crispEdges;animation:bob 1.2s steps(2) infinite}
+@keyframes bob{50%{transform:translateY(-5px)}}
+h1{text-align:center;font-size:20px;margin:0}
+#log{display:flex;flex-direction:column;gap:12px;min-height:140px}
+.msg{max-width:82%;padding:10px 14px;border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);white-space:pre-wrap;word-break:break-word}
+.robot{align-self:flex-start;background:var(--panel)}
+.user{align-self:flex-end;background:var(--blue)}
+.note{align-self:center;background:var(--green);color:var(--line);font-weight:bold}
+.note.no{background:var(--red);color:var(--ink)}
+.wait::after{content:"...";display:inline-block;width:3ch;overflow:hidden;vertical-align:bottom;animation:dots 1s steps(4) infinite}
+@keyframes dots{from{width:0}to{width:4ch}}
+form{display:flex;gap:8px}
+input{flex:1;font:inherit;padding:12px;background:var(--ink);color:var(--line);border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);outline:none}
+button{font:inherit;font-weight:bold;padding:10px 14px;background:var(--red);color:var(--ink);border:3px solid var(--line);box-shadow:4px 4px 0 var(--line);cursor:pointer}
+button.alt{background:var(--panel)}
+button:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--line)}
+.row{display:flex;justify-content:space-between;gap:8px}
+small{color:var(--mute);text-align:center;word-break:break-all}
+</style></head>
+<body><main>
+  <div class="top"><div class="logo" id="logo"></div><div class="bar"></div><svg id="robot" viewBox="0 0 16 16"></svg></div>
+  <h1 id="title">Hustle Blocker</h1>
+  <div id="log"></div>
+  <form id="f"><input id="t" autocomplete="off" placeholder="Tell Hustle why you're here" autofocus>
+    <button type="button" class="alt" id="mic">Talk</button><button>Send</button></form>
+  <div class="row"><button type="button" class="alt" id="back">Take me back</button><button type="button" class="alt" id="voice">Voice: on</button></div>
+  <small id="foot"></small>
+</main>
+<script>
+
+const P={k:"#0d0f12",g:"#9aa3ad",d:"#1b2a33",b:"#4fd1ff",m:"#4fd1ff",r:"#e8483b"};
+const ROBOT=[
+".......rr.......",
+".......kk.......",
+"..kkkkkkkkkkkk..",
+".kggggggggggggk.",
+".kgddddddddddgk.",
+".kgdbbddddbbdgk.",
+".kgdbbddddbbdgk.",
+".kgddddddddddgk.",
+".kgdddmmmmdddgk.",
+".kgddddddddddgk.",
+".kggggggggggggk.",
+"..kkkkkkkkkkkk..",
+"....kggggggk....",
+"..kkgggrrgggkk..",
+"..kggggggggggk..",
+"..kkkkkkkkkkkk.."];
+const svg=document.getElementById("robot");
+let blink=false,talk=false,tick=0;
+function draw(){let s="";ROBOT.forEach((row,y)=>{[...row].forEach((c,x)=>{if(c===".")return;let col=c;
+ if(c==="b"&&blink&&y===5)col="d";
+ if(c==="m"&&talk&&tick%2&&x!==6&&x!==9)col="d";
+ s+=`<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${P[col]}"/>`;});});svg.innerHTML=s;}
+setInterval(()=>{tick++;if(talk)draw();},140);
+setInterval(()=>{blink=true;draw();setTimeout(()=>{blink=false;draw();},160);},3200);
+draw();
+
+const q=new URLSearchParams(location.search);
+const target=q.get("url")||"";const reason=q.get("reason")||"nopass";const why=q.get("why")||"";
+let host="";try{host=new URL(target).hostname.replace(/^www\./,"")}catch(e){}
+const log=document.getElementById("log");const msgs=[];
+let mode=reason==="offtrack"?"offtrack":"enter";let voiceOn=localStorage.voice!=="off";let busy=false;
+function add(cls,text){const d=document.createElement("div");d.className="msg "+cls;d.textContent=text;log.appendChild(d);d.scrollIntoView({block:"end",behavior:"smooth"});return d;}
+function speak(text){
+  if(!voiceOn||!window.speechSynthesis){talk=true;setTimeout(()=>{talk=false;draw();},Math.min(4000,text.length*45));return;}
+  speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.pitch=1.6;u.rate=1.05;
+  u.onstart=()=>{talk=true};u.onend=u.onerror=()=>{talk=false;draw()};speechSynthesis.speak(u);
+}
+function say(text){msgs.push({role:"robot",text});add("robot",text);speak(text);}
+async function init(){
+  const logo=document.getElementById("logo");const letter=`<span>${(host[0]||"?").toUpperCase()}</span>`;logo.innerHTML=letter;
+  if(host){const img=new Image();img.onload=()=>{if(img.naturalWidth>16){logo.innerHTML="";logo.appendChild(img);}};
+    img.src="https://www.google.com/s2/favicons?domain="+encodeURIComponent(host)+"&sz=128";}
+  let st={site:host,goal:"",hasPass:false};
+  try{st=await (await fetch("/api/state?url="+encodeURIComponent(target))).json()}catch(e){}
+  document.getElementById("foot").textContent=target;
+  if(mode==="offtrack"){
+    document.getElementById("title").textContent="Off track?";
+    say(`Hold on! That page doesn't look like part of "${st.goal}".${why?" "+why:""} What do you need it for?`);
+  }else{
+    document.getElementById("title").textContent=st.site+" is locked";
+    say(`Hey! You're heading into ${st.site}. What are you going in there for?`);
+  }
+}
+document.getElementById("f").addEventListener("submit",async e=>{
+  e.preventDefault();const t=document.getElementById("t");const text=t.value.trim();if(!text||busy)return;
+  t.value="";msgs.push({role:"user",text});add("user",text);busy=true;const wait=add("robot wait","");
+  let r;
+  try{r=await (await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({url:target,mode,messages:msgs})})).json();}
+  catch(err){r={reply:"I can't reach Hustle Blocker. Is it running?",decision:"ask",minutes:0,goal:""};}
+  wait.remove();busy=false;say(r.reply);
+  if(r.decision==="grant"){add("note",mode==="offtrack"?"OK, this page is allowed":`Pass: ${r.minutes} min for "${r.goal}"`);setTimeout(()=>location.replace(target),2400);}
+  else if(r.decision==="deny"){add("note no","Not this time");}
+});
+document.getElementById("back").onclick=()=>location.replace("https://www.google.com/");
+const vb=document.getElementById("voice");const setV=()=>{vb.textContent="Voice: "+(voiceOn?"on":"off")};setV();
+vb.onclick=()=>{voiceOn=!voiceOn;localStorage.voice=voiceOn?"on":"off";if(!voiceOn&&window.speechSynthesis)speechSynthesis.cancel();setV();};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const mic=document.getElementById("mic");
+if(!SR)mic.style.display="none";
+else mic.onclick=()=>{const r=new SR();r.lang="en-US";r.interimResults=false;mic.textContent="...";
+  r.onresult=e=>{document.getElementById("t").value=e.results[0][0].transcript;document.getElementById("f").requestSubmit();};
+  r.onend=()=>{mic.textContent="Talk"};r.start();};
+init();
+</script></body></html>

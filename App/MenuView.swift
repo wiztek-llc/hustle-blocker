@@ -8,6 +8,9 @@ struct MenuView: View {
         VStack(alignment: .leading, spacing: 10) {
             Toggle("Blocking on", isOn: Binding(get: { model.filterOn }, set: { model.setFilter($0) }))
                 .toggleStyle(.switch)
+            Label(model.extensionAlive ? "Chrome robot connected" : "Chrome robot not connected",
+                  systemImage: model.extensionAlive ? "checkmark.circle" : "circle.dashed")
+                .font(.caption)
             Label(model.safeSearchOn ? "SafeSearch locked on" : "SafeSearch off: allow it in System Settings › Network › Filters",
                   systemImage: model.safeSearchOn ? "checkmark.shield" : "exclamationmark.shield")
                 .font(.caption).fixedSize(horizontal: false, vertical: true)
